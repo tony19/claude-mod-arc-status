@@ -69,7 +69,8 @@ for (const [name, stdout, wanted] of [
         // Pods without a job are summed up apart, and count as neither running nor in the bar.
         const idle = /Runners without a job: 1 starting, 1 idle/
         expect((await ui.find({ type: 'Text', text: idle }))?.text).toMatch(idle)
-        expect((await ui.find({ type: 'Text', text: /2\/8/ }))?.text).toMatch('2/8')
+        // The bar fills a slot for every pod, since ARC's maximum counts pods, not jobs.
+        expect((await ui.find({ type: 'Text', text: /4\/8 runners/ }))?.text).toMatch('██▒▒░░░░ 4/8 runners')
         // The chart is for surfaces that draw SVG.
         const chart = await ui.find({ type: 'Svg' })
         if (surface === 'terminal') expect(chart).toBeUndefined()

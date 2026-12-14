@@ -12,7 +12,8 @@ releases.
   runners that fit on the VM (the `capacity` option, 12 by default). Hover a column for its counts.
   Points are recorded only while the pane is open, and are kept across sessions. The terminal
   draws no chart.
-- A bar for each repo: running jobs out of the scale set's maximum.
+- A bar for each repo: its runner pods out of the scale set's maximum, which counts pods, not jobs.
+  `█` runs a job, `▒` is starting, idle, finishing or failed, and `░` is a free slot.
 - Each running job, with its pull request, or else its branch or tag, linked to the workflow run,
   and how many minutes it has run.
 - A count of the runners that have no job: starting, idle, finishing or failed.
