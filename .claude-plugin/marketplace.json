@@ -1,0 +1,5 @@
+{
+  "name": "claude-mod-arc-status",
+  "owner": { "name": "tony19" },
+  "plugins": [{ "name": "arc-status", "source": "./" }]
+}

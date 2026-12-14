@@ -1,0 +1,62 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+const STATUS = JSON.stringify({
+  vm: 'dev-ci',
+  scaleSets: [{ namespace: 'arc-app', name: 'linux-arm64', min: 0, max: 8, phase: 'Running' }],
+  runners: [
+    { namespace: 'arc-app', name: 'r1', phase: 'Running', repo: 'o/app', job: 'Lint', run: 1,workflow: 'o/app/ci.yml@refs/pull/57/merge' },
+  ],
+  listeners: [{ name: 'l1', ready: true }],
+  queuedState: 'ok',
+  queued: [{ repo: 'o/app', ref: 'PR #57', job: 'Build', minutes: 7, run: 2 }],
+})
+
+const PANE = {
+  plugin: 'arc-status',
+  component: 'Pane',
+  requestId: 'arc-status',
+  props: {
+    title: 'ARC runners',
+    isFocused: false,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
+} as const
+
+for (const [name, stdout, wanted] of [
+  ['draws runners and queued jobs', STATUS, /Build \(7m\)/],
+  ['says when linux-vm has no --json', 'NAMESPACE  NAME', /no --json yet/],
+] as const) {
+  test(name, async ($, on) => {
+    mock.clock(on)
+    on('command.register', () => ({ value: { command: 'arc' } }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('ui.status', () => ({ value: undefined }))
+    on('ui.toast', () => ({ value: undefined }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('process.spawn', async function* () {
+      yield { stream: 'stderr' as const, text: '==> Reading the cluster\n' }
+      yield { stream: 'stdout' as const, text: stdout }
+      return { value: { code: 0, signal: null } }
+    })
+
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const ui = await $.ui.mount({ ...PANE, surface })
+      await ui.press({ key: 'refresh' })
+      expect((await ui.find({ type: 'Text', text: wanted }))?.text).toMatch(wanted)
+      if (stdout === STATUS) {
+        // One link for the running job's PR, one for the queued job's.
+        const links = await ui.findAll({ type: 'Link' })
+        expect(links.map(link => link.props.href)).toEqual([
+          'https://github.com/o/app/actions/runs/1',
+          'https://github.com/o/app/actions/runs/2',
+        ])
+      }
+      await ui.unmount()
+    }
+  })
+}

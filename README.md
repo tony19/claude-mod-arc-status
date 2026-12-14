@@ -1,0 +1,48 @@
+# arc-status
+
+A Claude Code mod that shows GitHub Actions runners from
+[Actions Runner Controller](https://github.com/actions/actions-runner-controller) in a live pane.
+
+Mods are in early access, and the API they are written against can change between Claude Code
+releases.
+
+## What it shows
+
+- A bar for each repo: runners in use out of the scale set's maximum.
+- Each running job, with its pull request linked to the workflow run.
+- Queued jobs and how long each has waited. Their pull request or branch links to the run.
+- The request in flight while it refreshes, the last error, and a warning if a listener is not ready.
+
+It also puts the running and queued counts in the status line, and shows a pop-up once a job has
+been queued for 5 minutes. It refreshes every minute until the pane is closed. `/arc` reopens it.
+
+## Requirements
+
+The mod only draws. The data comes from `linux-vm --ci arc-status --json`, a script from the
+author's private dotfiles that manages ARC in a Tart Linux VM on an Apple Silicon Mac. The script is
+not included here; any script that accepts those arguments and prints the same JSON will do (the
+shape is `Status` in [`types/index.d.ts`](types/index.d.ts)). It needs:
+
+- `linux-vm` at `~/bin/linux-vm`, or elsewhere and named in the mod's `script` option
+- the CI VM running
+- `gh` signed in, for queued jobs
+- `jq`
+
+Each refresh connects to the VM over SSH and calls the GitHub API from your Mac. Commands a mod
+runs are not sandboxed.
+
+## Install
+
+```
+/plugin install arc-status --marketplace tony19/claude-mod-arc-status
+```
+
+Answer `y` to add the marketplace, then pick a scope.
+
+## Develop
+
+```sh
+claude --plugin-dir /path/to/arc-status
+claude plugin validate /path/to/arc-status
+claude plugin test /path/to/arc-status
+```
