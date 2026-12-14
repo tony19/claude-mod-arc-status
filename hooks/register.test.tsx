@@ -114,7 +114,7 @@ test('averages how long a job ran, from the refreshes it was seen in', async ($,
     return { value: undefined }
   })
   // Lint runs 6m, its pod goes, then Lint runs again on another pod.
-  const outputs = [at(lint('r1', 1, 6)), at(), at(lint('r2', 2, 1))]
+  const outputs = [at(lint('r1', 1, 6)), at(), at(lint('r2', 2, 1)), at(lint('r2', 2, 8)), at(lint('r2', 2, 11))]
   on('process.spawn', async function* () {
     yield { stream: 'stdout' as const, text: outputs.shift() ?? '' }
     return { value: { code: 0, signal: null } }
@@ -127,6 +127,9 @@ test('averages how long a job ran, from the refreshes it was seen in', async ($,
   await ui.press({ key: 'refresh' })
   await ui.press({ key: 'refresh' })
   expect((await ui.find({ type: 'Text', text: /main \(/ }))?.text).toMatch(/main \(1m · avg [67]m\)$/)
+  // Under its average the uptime has no color; a minute over it is orange, half again as long red.
+  const uptime = async (minutes: number) => (await ui.find({ type: 'Text', text: new RegExp(`^${minutes}m$`) }))?.props.color
+  expect(await uptime(1)).toBeUndefined()
 
   // The job's name opens a chart of its runs, and Back returns to the list.
   await ui.press({ key: 'job:r2' })
@@ -137,5 +140,9 @@ test('averages how long a job ran, from the refreshes it was seen in', async ($,
   expect(await ui.find({ type: 'Button', key: 'refresh' })).toBeUndefined()
   await ui.press({ key: 'back' })
   expect(await ui.find({ type: 'Button', key: 'refresh' })).toBeDefined()
+  await ui.press({ key: 'refresh' })
+  expect(await uptime(8)).toBe('warning')
+  await ui.press({ key: 'refresh' })
+  expect(await uptime(11)).toBe('error')
   await ui.unmount()
 })
