@@ -1,4 +1,5 @@
 name: Release
+run-name: Release ${{ inputs.version || 'next minor version' }}
 
 on:
   workflow_dispatch:
