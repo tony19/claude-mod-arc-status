@@ -37,6 +37,8 @@ for (const [name, stdout, wanted] of [
     on('ui.status', () => ({ value: undefined }))
     on('ui.toast', () => ({ value: undefined }))
     on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('ui.panes', () => ({ value: [] }))
+    let spawned = 0
     let kept: unknown
     on('store.get', () => ({ value: kept }))
     on('store.set', (_, e) => {
@@ -44,12 +46,15 @@ for (const [name, stdout, wanted] of [
       return { value: undefined }
     })
     on('process.spawn', async function* () {
+      spawned += 1
       yield { stream: 'stderr' as const, text: '==> Reading the cluster\n' }
       yield { stream: 'stdout' as const, text: stdout }
       return { value: { code: 0, signal: null } }
     })
 
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    // Installed for every session, so starting one must not poll anything.
+    expect(spawned).toBe(0)
 
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ ...PANE, surface })

@@ -18,7 +18,8 @@ releases.
 - The request in flight while it refreshes, the last error, and a warning if a listener is not ready.
 
 It also puts the running and queued counts in the status line, and shows a pop-up once a job has
-been queued for 5 minutes. It refreshes every minute until the pane is closed. `/arc` reopens it.
+been queued for 5 minutes. Type `/arc` to open the pane. It refreshes every minute until the pane is
+closed, and does nothing before you open it.
 
 ## Requirements
 

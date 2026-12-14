@@ -104,8 +104,8 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'arc', description: 'Watch the ARC runners in a pane' })
-    void $.ui.open({ id: PANE, title: 'ARC runners' })
-    watch($, script)
+    // Polling starts with /arc alone. A reload keeps an open pane but drops its timer.
+    if ((await $.ui.panes()).some(pane => pane.id === PANE)) watch($, script)
 
     return next(e)
   })
