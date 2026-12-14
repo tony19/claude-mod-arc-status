@@ -53,6 +53,16 @@ claude plugin validate /path/to/arc-status
 claude plugin test /path/to/arc-status
 ```
 
+## Release
+
+Run the **Release** workflow from the Actions tab. It bumps the version in
+`.claude-plugin/plugin.json` to the next minor version, or to the version you
+enter, commits and tags it, and publishes a GitHub release whose notes come from
+the Conventional Commit subjects since the last release.
+
+Locally, `scripts/version.sh [VERSION]` does the bump and
+`scripts/release-notes.sh` prints the notes.
+
 ## License
 
 [MIT](LICENSE)
