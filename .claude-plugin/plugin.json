@@ -10,6 +10,12 @@
       "title": "linux-vm script",
       "description": "Path to linux-vm; empty means ~/bin/linux-vm",
       "default": ""
+    },
+    "capacity": {
+      "type": "number",
+      "title": "Runner capacity",
+      "description": "How many runners fit on the CI VM; drawn as a line on the chart",
+      "default": 12
     }
   }
 }

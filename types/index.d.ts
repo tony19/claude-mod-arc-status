@@ -17,8 +17,12 @@ export type Status = {
   queued: { repo: string; ref: string; job: string; minutes: number; run: number }[]
 }
 
+/** One refresh's totals, for the chart. */
+export type Sample = { at: number; running: number; queued: number }
+
 export type View = {
   status: Status | null
+  history: Sample[]
   /** The request in flight; empty when idle. */
   step: string
   error: string

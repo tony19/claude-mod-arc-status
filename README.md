@@ -8,6 +8,10 @@ releases.
 
 ## What it shows
 
+- A chart of the last hour: running jobs with queued jobs stacked on top, against the number of
+  runners that fit on the VM (the `capacity` option, 12 by default). Hover a column for its counts.
+  Points are recorded only while the pane is open, and are kept across sessions. The terminal
+  draws no chart.
 - A bar for each repo: runners in use out of the scale set's maximum.
 - Each running job, with its pull request linked to the workflow run.
 - Queued jobs and how long each has waited. Their pull request or branch links to the run.

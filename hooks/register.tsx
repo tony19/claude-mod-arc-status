@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Status, View } from '../types'
+import type { Sample, Status, View } from '../types'
+import { chartSvg, WINDOW_MS } from './chart'
 
 const PANE = 'arc-status'
 const EVERY_MS = 60_000
@@ -9,8 +10,8 @@ const SLOW_MINUTES = 5
 const PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
 const view = atom(
   { plugin: 'arc-status', key: 'view' } as const,
-  { status: null, step: '', error: '', updatedAt: 0 } as View,
-  { shape: 'view-1' },
+  { status: null, history: [], step: '', error: '', updatedAt: 0 } as View,
+  { shape: 'view-2' },
 )
 
 const clean = (line: string) => line.replace(/\u001b\[[0-9;]*m/g, '').replace(/^==> /, '').trim()
@@ -58,9 +59,17 @@ async function refresh($: EngineInterface, script: string) {
         throw new Error('This linux-vm has no --json yet: apply the new version, then refresh.')
       }
       const now = await $.clock.now()
-      await update($, view, () => ({ status, step: '', error: '', updatedAt: now }))
-
       const running = status.runners.filter(r => r.job).length
+
+      // Kept across sessions. A refresh that could not count the queue adds no point.
+      const kept = (await $.store.get('history')) as Sample[] | undefined
+      const history = (kept ?? []).filter(s => s.at > now - WINDOW_MS)
+      if (status.queuedState === 'ok') {
+        history.push({ at: now, running, queued: status.queued.length })
+        await $.store.set('history', history)
+      }
+      await update($, view, () => ({ status, history, step: '', error: '', updatedAt: now }))
+
       await $.ui.status(`ARC ${running} running, ${status.queued.length} queued`)
       for (const job of status.queued) {
         if (job.minutes >= SLOW_MINUTES && !warned.has(job.run)) {
@@ -84,6 +93,7 @@ function watch($: EngineInterface, script: string) {
 
 export const register: Register = (on, options) => {
   const script = String(options.script ?? '')
+  const capacity = Number(options.capacity ?? 12)
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'arc', description: 'Watch the ARC runners in a pane' })
@@ -112,7 +122,9 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Link } = $.ui.resolve(e)
-    const { status, step, error, updatedAt } = await read($, view)
+    // The terminal draws no SVG; it keeps the text view alone.
+    const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
+    const { status, history, step, error, updatedAt } = await read($, view)
     const running = status?.runners.filter(r => r.job).length ?? 0
     const at = updatedAt ? new Date(updatedAt).toLocaleTimeString() : 'never'
 
@@ -131,6 +143,14 @@ export const register: Register = (on, options) => {
             </Text>
             {status.listeners.some(l => !l.ready) && <Text color="error">A listener is not ready</Text>}
           </Box>
+        )}
+
+        {Svg && history.length > 0 && (
+          <Svg
+            source={chartSvg(history, updatedAt, capacity)}
+            alt={`Running and queued jobs over the last hour. Latest: ${history.at(-1)?.running} running, ${history.at(-1)?.queued} queued.`}
+            isInteractive
+          />
         )}
 
         {status?.scaleSets.map(set => {

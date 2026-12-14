@@ -36,6 +36,12 @@ for (const [name, stdout, wanted] of [
     on('ui.status', () => ({ value: undefined }))
     on('ui.toast', () => ({ value: undefined }))
     on('session.start', (_, e) => ({ cwd: e.cwd }))
+    let kept: unknown
+    on('store.get', () => ({ value: kept }))
+    on('store.set', (_, e) => {
+      kept = e.value
+      return { value: undefined }
+    })
     on('process.spawn', async function* () {
       yield { stream: 'stderr' as const, text: '==> Reading the cluster\n' }
       yield { stream: 'stdout' as const, text: stdout }
@@ -49,6 +55,13 @@ for (const [name, stdout, wanted] of [
       await ui.press({ key: 'refresh' })
       expect((await ui.find({ type: 'Text', text: wanted }))?.text).toMatch(wanted)
       if (stdout === STATUS) {
+        // The chart is for surfaces that draw SVG.
+        const chart = await ui.find({ type: 'Svg' })
+        if (surface === 'terminal') expect(chart).toBeUndefined()
+        else {
+          expect(chart?.props.alt).toMatch('1 running, 1 queued')
+          expect(chart?.props.source).toMatch('VM full ≈ 12')
+        }
         // One link for the running job's PR, one for the queued job's.
         const links = await ui.findAll({ type: 'Link' })
         expect(links.map(link => link.props.href)).toEqual([
