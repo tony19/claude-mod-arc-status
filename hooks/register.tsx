@@ -74,6 +74,14 @@ async function trackJobs($: EngineInterface, runners: Runner[], now: number) {
   return runs
 }
 
+// A job past its average: orange once it is a minute over, red once it is half again as long.
+// The minute keeps GitHub's rounding from coloring short jobs.
+const overrun = (minutes: number | null | undefined, avg: number | undefined) => {
+  if (minutes == null || avg == null || minutes - avg < 1) return undefined
+
+  return minutes >= avg * 1.5 ? 'error' : 'warning'
+}
+
 const average = (runs: JobRun[] | undefined) =>
   runs?.length ? Math.round(runs.reduce((sum, r) => sum + r.minutes, 0) / runs.length) : undefined
 
@@ -283,7 +291,7 @@ export const register: Register = (on, options) => {
               {jobs.map(r => {
                 const ref = refName(r.workflow)
                 const avg = average(runs[jobKey(r)])
-                const times = [r.minutes != null && `${r.minutes}m`, avg != null && `avg ${avg}m`].filter(Boolean)
+                const over = overrun(r.minutes, avg)
 
                 // The job's name opens its run times; the ref beside it stays a link to the run.
                 return (
@@ -293,7 +301,11 @@ export const register: Register = (on, options) => {
                     <Text>
                       {ref ? '  ' : ''}
                       {ref && r.repo && r.run ? <Link href={runUrl(r.repo, r.run)} label={ref} /> : ref}
-                      {times.length > 0 ? ` (${times.join(' · ')})` : ''}
+                      {r.minutes != null || avg != null ? ' (' : ''}
+                      {r.minutes != null && <Text color={over}>{r.minutes}m</Text>}
+                      {r.minutes != null && avg != null ? ' · ' : ''}
+                      {avg != null ? `avg ${avg}m` : ''}
+                      {r.minutes != null || avg != null ? ')' : ''}
                     </Text>
                   </Box>
                 )
