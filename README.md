@@ -13,7 +13,8 @@ releases.
   Points are recorded only while the pane is open, and are kept across sessions. The terminal
   draws no chart.
 - A bar for each repo: running jobs out of the scale set's maximum.
-- Each running job, with its pull request, or else its branch or tag, linked to the workflow run.
+- Each running job, with its pull request, or else its branch or tag, linked to the workflow run,
+  and how many minutes it has run.
 - A count of the runners that have no job: starting, idle, finishing or failed.
 - Queued jobs and how long each has waited. Their pull request or branch links to the run.
 - The request in flight while it refreshes, the last error, and a warning if a listener is not ready.

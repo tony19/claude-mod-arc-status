@@ -6,6 +6,8 @@ export type Runner = {
   job: string | null
   run: number | null
   workflow: string | null
+  /** How long its job has run. Null or absent when GitHub or an older linux-vm did not say. */
+  minutes?: number | null
 }
 
 export type Status = {

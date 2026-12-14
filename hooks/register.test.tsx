@@ -4,7 +4,7 @@ const STATUS = JSON.stringify({
   vm: 'dev-ci',
   scaleSets: [{ namespace: 'arc-app', name: 'linux-arm64', min: 0, max: 8, phase: 'Running' }],
   runners: [
-    { namespace: 'arc-app', name: 'r1', phase: 'Running', repo: 'o/app', job: 'Lint', run: 1,workflow: 'o/app/ci.yml@refs/pull/57/merge' },
+    { namespace: 'arc-app', name: 'r1', phase: 'Running', repo: 'o/app', job: 'Lint', minutes: 45, run: 1, workflow: 'o/app/ci.yml@refs/pull/57/merge' },
     { namespace: 'arc-app', name: 'r2', phase: 'Running', repo: 'o/app', job: 'deploy', run: 3, workflow: 'o/app/cd.yml@refs/heads/main' },
     { namespace: 'arc-app', name: 'r3', phase: 'Pending', repo: null, job: null, run: null, workflow: null },
     { namespace: 'arc-app', name: 'r4', phase: 'Running', repo: null, job: null, run: null, workflow: null },
@@ -63,6 +63,9 @@ for (const [name, stdout, wanted] of [
       await ui.press({ key: 'refresh' })
       expect((await ui.find({ type: 'Text', text: wanted }))?.text).toMatch(wanted)
       if (stdout === STATUS) {
+        // A running job says how long it has run; one with no start time says nothing.
+        expect((await ui.find({ type: 'Text', text: /Lint/ }))?.text).toMatch('(45m)')
+        expect((await ui.find({ type: 'Text', text: /deploy/ }))?.text).not.toMatch(/\dm\)/)
         // Pods without a job are summed up apart, and count as neither running nor in the bar.
         const idle = /Runners without a job: 1 starting, 1 idle/
         expect((await ui.find({ type: 'Text', text: idle }))?.text).toMatch(idle)

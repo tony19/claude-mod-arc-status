@@ -191,6 +191,7 @@ export const register: Register = (on, options) => {
                     {'  '}● {r.job}
                     {ref ? '  ' : ''}
                     {ref && r.repo && r.run ? <Link href={runUrl(r.repo, r.run)} label={ref} /> : ref}
+                    {r.minutes != null ? ` (${r.minutes}m)` : ''}
                   </Text>
                 )
               })}
