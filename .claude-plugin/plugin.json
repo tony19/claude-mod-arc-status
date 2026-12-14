@@ -1,6 +1,7 @@
 {
   "name": "arc-status",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Live pane of the CI VM's ARC runners and queued GitHub jobs",
   "types": "./types/index.d.ts",
   "userConfig": {

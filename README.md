@@ -46,3 +46,7 @@ claude --plugin-dir /path/to/arc-status
 claude plugin validate /path/to/arc-status
 claude plugin test /path/to/arc-status
 ```
+
+## License
+
+[MIT](LICENSE)
