@@ -172,7 +172,9 @@ export const register: Register = (on, options) => {
         {status?.scaleSets.map(set => {
           const runners = status.runners.filter(r => r.namespace === set.namespace)
           const jobs = runners.filter(r => runnerState(r) === 'running')
+          // maxRunners caps pods, not jobs: a pod holds its slot from start until it is deleted.
           const used = Math.min(jobs.length, set.max)
+          const held = Math.min(runners.length, set.max) - used
           const others = (['starting', 'idle', 'finishing', 'failed'] as const)
             .map(state => ({ state, count: runners.filter(r => runnerState(r) === state).length }))
             .filter(o => o.count > 0)
@@ -181,7 +183,8 @@ export const register: Register = (on, options) => {
             <Box key={set.namespace} flexDirection="column">
               <Text weight="bold">
                 {set.namespace.replace(/^arc-/, '')} {'█'.repeat(used)}
-                {'░'.repeat(Math.max(0, set.max - used))} {jobs.length}/{set.max}
+                {'▒'.repeat(held)}
+                {'░'.repeat(Math.max(0, set.max - used - held))} {runners.length}/{set.max} runners
               </Text>
               {jobs.map(r => {
                 const ref = refName(r.workflow)
