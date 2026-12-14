@@ -41,10 +41,10 @@ for (const [name, stdout, wanted] of [
     on('session.start', (_, e) => ({ cwd: e.cwd }))
     on('ui.panes', () => ({ value: [] }))
     let spawned = 0
-    let kept: unknown
-    on('store.get', () => ({ value: kept }))
+    const kept: Record<string, unknown> = {}
+    on('store.get', (_, e) => ({ value: kept[e.key] }))
     on('store.set', (_, e) => {
-      kept = e.value
+      kept[e.key] = e.value
       return { value: undefined }
     })
     on('process.spawn', async function* () {
@@ -64,8 +64,10 @@ for (const [name, stdout, wanted] of [
       expect((await ui.find({ type: 'Text', text: wanted }))?.text).toMatch(wanted)
       if (stdout === STATUS) {
         // A running job says how long it has run; one with no start time says nothing.
-        expect((await ui.find({ type: 'Text', text: /Lint/ }))?.text).toMatch('(45m)')
-        expect((await ui.find({ type: 'Text', text: /deploy/ }))?.text).not.toMatch(/\dm\)/)
+        expect((await ui.find({ type: 'Text', text: /PR #57 \(45m\)/ }))?.text).toMatch('PR #57 (45m)')
+        expect((await ui.find({ type: 'Text', text: /main/ }))?.text).not.toMatch(/\dm\)/)
+        // Each job's name is a button that opens its run times.
+        expect(await ui.find({ type: 'Button', key: 'job:r1' })).toBeDefined()
         // Pods without a job are summed up apart, and count as neither running nor in the bar.
         const idle = /Runners without a job: 1 starting, 1 idle/
         expect((await ui.find({ type: 'Text', text: idle }))?.text).toMatch(idle)
@@ -92,3 +94,48 @@ for (const [name, stdout, wanted] of [
     }
   })
 }
+
+const lint = (name: string, run: number, minutes: number) => ({
+  namespace: 'arc-app', name, phase: 'Running', repo: 'o/app', job: 'Lint', minutes, run, workflow: 'o/app/ci.yml@refs/heads/main',
+})
+const at = (...runners: object[]) => JSON.stringify({ ...JSON.parse(STATUS), runners, queued: [] })
+
+test('averages how long a job ran, from the refreshes it was seen in', async ($, on) => {
+  mock.clock(on)
+  on('command.register', () => ({ value: { command: 'arc' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.status', () => ({ value: undefined }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('ui.panes', () => ({ value: [] }))
+  const kept: Record<string, unknown> = {}
+  on('store.get', (_, e) => ({ value: kept[e.key] }))
+  on('store.set', (_, e) => {
+    kept[e.key] = e.value
+    return { value: undefined }
+  })
+  // Lint runs 6m, its pod goes, then Lint runs again on another pod.
+  const outputs = [at(lint('r1', 1, 6)), at(), at(lint('r2', 2, 1))]
+  on('process.spawn', async function* () {
+    yield { stream: 'stdout' as const, text: outputs.shift() ?? '' }
+    return { value: { code: 0, signal: null } }
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'refresh' })
+  // No run of Lint has finished yet, so there is no average.
+  expect((await ui.find({ type: 'Text', text: /main \(/ }))?.text).toMatch(/main \(6m\)$/)
+  await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'refresh' })
+  expect((await ui.find({ type: 'Text', text: /main \(/ }))?.text).toMatch(/main \(1m · avg [67]m\)$/)
+
+  // The job's name opens a chart of its runs, and Back returns to the list.
+  await ui.press({ key: 'job:r2' })
+  expect((await ui.find({ type: 'Text', text: /runs? seen/ }))?.text).toMatch(/o\/app · 1 run seen in the last 48 hours · avg [67]m/)
+  const chart = await ui.find({ type: 'Svg' })
+  expect(chart?.props.alt).toMatch(/each run of Lint took, oldest first: [67]m\./)
+  expect(chart?.props.source).toMatch('Minutes per run')
+  expect(await ui.find({ type: 'Button', key: 'refresh' })).toBeUndefined()
+  await ui.press({ key: 'back' })
+  expect(await ui.find({ type: 'Button', key: 'refresh' })).toBeDefined()
+  await ui.unmount()
+})

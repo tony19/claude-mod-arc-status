@@ -19,12 +19,17 @@ export type Status = {
   queued: { repo: string; ref: string; job: string; minutes: number; run: number }[]
 }
 
+/** One finished job: when it was seen to end, about how long it ran, and what started it. */
+export type JobRun = { at: number; minutes: number; ref?: string }
+
 /** One refresh's totals, for the chart. */
 export type Sample = { at: number; running: number; queued: number }
 
 export type View = {
   status: Status | null
   history: Sample[]
+  /** Finished jobs the pane saw over the last 48 hours, oldest first, by repo and job name. */
+  runs: Record<string, JobRun[]>
   /** The request in flight; empty when idle. */
   step: string
   error: string
@@ -33,6 +38,10 @@ export type View = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'arc-status': { view: Shaped<View> }
+    'arc-status': {
+      view: Shaped<View>
+      /** The job whose run times the pane shows instead of the list, by repo and job name. */
+      selected: string | null
+    }
   }
 }

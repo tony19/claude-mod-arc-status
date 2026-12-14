@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { chartSvg } from './chart'
+import { chartSvg, runsSvg } from './chart'
 
 test('the chart stacks queued on running and keeps to the last hour', () => {
   const now = 10_000_000_000
@@ -13,4 +13,12 @@ test('the chart stacks queued on running and keeps to the last hour', () => {
   const svg = chartSvg(samples, now, 12)
   expect(svg.match(/<title>/g)).toHaveLength(60)
   expect(svg).toMatch('16 queued')
+})
+
+test('the run chart draws a column per run with the average as a line', () => {
+  const runs = [6, 7, 12, 5].map((minutes, i) => ({ at: 10_000_000_000 + i * 600_000, minutes, ref: 'PR #57' }))
+  const svg = runsSvg(runs, 8)
+  expect(svg.match(/<title>/g)).toHaveLength(4)
+  expect(svg).toMatch('12m, PR #57')
+  expect(svg).toMatch('Average 8m')
 })
