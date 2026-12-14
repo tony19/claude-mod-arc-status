@@ -5,6 +5,7 @@ const STATUS = JSON.stringify({
   scaleSets: [{ namespace: 'arc-app', name: 'linux-arm64', min: 0, max: 8, phase: 'Running' }],
   runners: [
     { namespace: 'arc-app', name: 'r1', phase: 'Running', repo: 'o/app', job: 'Lint', run: 1,workflow: 'o/app/ci.yml@refs/pull/57/merge' },
+    { namespace: 'arc-app', name: 'r2', phase: 'Running', repo: 'o/app', job: 'deploy', run: 3, workflow: 'o/app/cd.yml@refs/heads/main' },
   ],
   listeners: [{ name: 'l1', ready: true }],
   queuedState: 'ok',
@@ -59,15 +60,18 @@ for (const [name, stdout, wanted] of [
         const chart = await ui.find({ type: 'Svg' })
         if (surface === 'terminal') expect(chart).toBeUndefined()
         else {
-          expect(chart?.props.alt).toMatch('1 running, 1 queued')
+          expect(chart?.props.alt).toMatch('2 running, 1 queued')
           expect(chart?.props.source).toMatch('VM full ≈ 12')
         }
         // One link for the running job's PR, one for the queued job's.
         const links = await ui.findAll({ type: 'Link' })
         expect(links.map(link => link.props.href)).toEqual([
           'https://github.com/o/app/actions/runs/1',
+          'https://github.com/o/app/actions/runs/3',
           'https://github.com/o/app/actions/runs/2',
         ])
+        // A job that no pull request started names its branch.
+        expect(links.map(link => link.props.label)).toEqual(['PR #57', 'main', 'PR #57'])
       }
       await ui.unmount()
     }

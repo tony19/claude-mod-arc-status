@@ -18,6 +18,13 @@ const clean = (line: string) => line.replace(/\u001b\[[0-9;]*m/g, '').replace(/^
 
 const runUrl = (repo: string, run: number) => `https://github.com/${repo}/actions/runs/${run}`
 
+// What a job was triggered by, from its workflow ref: the pull request, else the branch or tag.
+const refName = (workflow: string | null) => {
+  const pr = workflow?.match(/@refs\/pull\/(\d+)\//)?.[1]
+
+  return pr ? `PR #${pr}` : workflow?.match(/@refs\/(?:heads|tags)\/(.+)$/)?.[1]
+}
+
 // Module state: a reload starts it over, and the reload's session.start starts the timer again.
 let timer: Timer | undefined
 let isBusy = false
@@ -164,16 +171,16 @@ export const register: Register = (on, options) => {
                 {'░'.repeat(Math.max(0, set.max - used))} {runners.length}/{set.max}
               </Text>
               {runners.map(r => {
-                const pr = r.workflow?.match(/refs\/pull\/(\d+)\//)?.[1]
+                const ref = refName(r.workflow)
 
                 return (
                   <Text dimColor={!r.job}>
                     {'  '}
-                    {r.job ? `● ${r.job}${pr ? '  ' : ''}` : '○ waiting for a job'}
-                    {r.job && pr && r.repo && r.run ? (
-                      <Link href={runUrl(r.repo, r.run)} label={`PR #${pr}`} />
-                    ) : r.job && pr ? (
-                      `PR #${pr}`
+                    {r.job ? `● ${r.job}${ref ? '  ' : ''}` : '○ waiting for a job'}
+                    {r.job && ref && r.repo && r.run ? (
+                      <Link href={runUrl(r.repo, r.run)} label={ref} />
+                    ) : r.job && ref ? (
+                      ref
                     ) : null}
                   </Text>
                 )
