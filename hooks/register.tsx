@@ -25,6 +25,15 @@ const refName = (workflow: string | null) => {
   return pr ? `PR #${pr}` : workflow?.match(/@refs\/(?:heads|tags)\/(.+)$/)?.[1]
 }
 
+// A runner pod is not a running job: ARC keeps one while it starts, sits idle, finishes or fails.
+const runnerState = (r: Status['runners'][number]) => {
+  if (r.phase === 'Failed') return 'failed'
+  if (r.phase === 'Succeeded') return 'finishing'
+  if (r.job) return 'running'
+
+  return r.phase === 'Running' ? 'idle' : 'starting'
+}
+
 // Module state: a reload starts it over, and the reload's session.start starts the timer again.
 let timer: Timer | undefined
 let isBusy = false
@@ -66,7 +75,7 @@ async function refresh($: EngineInterface, script: string) {
         throw new Error('This linux-vm has no --json yet: apply the new version, then refresh.')
       }
       const now = await $.clock.now()
-      const running = status.runners.filter(r => r.job).length
+      const running = status.runners.filter(r => runnerState(r) === 'running').length
 
       // Kept across sessions. A refresh that could not count the queue adds no point.
       const kept = (await $.store.get('history')) as Sample[] | undefined
@@ -132,7 +141,7 @@ export const register: Register = (on, options) => {
     // The terminal draws no SVG; it keeps the text view alone.
     const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
     const { status, history, step, error, updatedAt } = await read($, view)
-    const running = status?.runners.filter(r => r.job).length ?? 0
+    const running = status?.runners.filter(r => runnerState(r) === 'running').length ?? 0
     const at = updatedAt ? new Date(updatedAt).toLocaleTimeString() : 'never'
 
     return (
@@ -162,29 +171,34 @@ export const register: Register = (on, options) => {
 
         {status?.scaleSets.map(set => {
           const runners = status.runners.filter(r => r.namespace === set.namespace)
-          const used = Math.min(runners.length, set.max)
+          const jobs = runners.filter(r => runnerState(r) === 'running')
+          const used = Math.min(jobs.length, set.max)
+          const others = (['starting', 'idle', 'finishing', 'failed'] as const)
+            .map(state => ({ state, count: runners.filter(r => runnerState(r) === state).length }))
+            .filter(o => o.count > 0)
 
           return (
             <Box key={set.namespace} flexDirection="column">
               <Text weight="bold">
                 {set.namespace.replace(/^arc-/, '')} {'█'.repeat(used)}
-                {'░'.repeat(Math.max(0, set.max - used))} {runners.length}/{set.max}
+                {'░'.repeat(Math.max(0, set.max - used))} {jobs.length}/{set.max}
               </Text>
-              {runners.map(r => {
+              {jobs.map(r => {
                 const ref = refName(r.workflow)
 
                 return (
-                  <Text dimColor={!r.job}>
-                    {'  '}
-                    {r.job ? `● ${r.job}${ref ? '  ' : ''}` : '○ waiting for a job'}
-                    {r.job && ref && r.repo && r.run ? (
-                      <Link href={runUrl(r.repo, r.run)} label={ref} />
-                    ) : r.job && ref ? (
-                      ref
-                    ) : null}
+                  <Text>
+                    {'  '}● {r.job}
+                    {ref ? '  ' : ''}
+                    {ref && r.repo && r.run ? <Link href={runUrl(r.repo, r.run)} label={ref} /> : ref}
                   </Text>
                 )
               })}
+              {others.length > 0 && (
+                <Text dimColor={others.every(o => o.state !== 'failed')} color={others.some(o => o.state === 'failed') ? 'error' : undefined}>
+                  {'  '}○ Runners without a job: {others.map(o => `${o.count} ${o.state}`).join(', ')}
+                </Text>
+              )}
             </Box>
           )
         })}

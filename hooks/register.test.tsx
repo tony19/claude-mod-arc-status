@@ -6,6 +6,8 @@ const STATUS = JSON.stringify({
   runners: [
     { namespace: 'arc-app', name: 'r1', phase: 'Running', repo: 'o/app', job: 'Lint', run: 1,workflow: 'o/app/ci.yml@refs/pull/57/merge' },
     { namespace: 'arc-app', name: 'r2', phase: 'Running', repo: 'o/app', job: 'deploy', run: 3, workflow: 'o/app/cd.yml@refs/heads/main' },
+    { namespace: 'arc-app', name: 'r3', phase: 'Pending', repo: null, job: null, run: null, workflow: null },
+    { namespace: 'arc-app', name: 'r4', phase: 'Running', repo: null, job: null, run: null, workflow: null },
   ],
   listeners: [{ name: 'l1', ready: true }],
   queuedState: 'ok',
@@ -61,6 +63,10 @@ for (const [name, stdout, wanted] of [
       await ui.press({ key: 'refresh' })
       expect((await ui.find({ type: 'Text', text: wanted }))?.text).toMatch(wanted)
       if (stdout === STATUS) {
+        // Pods without a job are summed up apart, and count as neither running nor in the bar.
+        const idle = /Runners without a job: 1 starting, 1 idle/
+        expect((await ui.find({ type: 'Text', text: idle }))?.text).toMatch(idle)
+        expect((await ui.find({ type: 'Text', text: /2\/8/ }))?.text).toMatch('2/8')
         // The chart is for surfaces that draw SVG.
         const chart = await ui.find({ type: 'Svg' })
         if (surface === 'terminal') expect(chart).toBeUndefined()
