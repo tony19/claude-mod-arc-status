@@ -1,18 +1,20 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Sample, Status, View } from '../types'
-import { chartSvg, WINDOW_MS } from './chart'
+import type { JobRun, Runner, Sample, Status, View } from '../types'
+import { chartSvg, runsSvg, WINDOW_MS } from './chart'
 
 const PANE = 'arc-status'
 const EVERY_MS = 60_000
 const SLOW_MINUTES = 5
+const KEEP_MS = 48 * 60 * 60_000
 const PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
 const view = atom(
   { plugin: 'arc-status', key: 'view' } as const,
-  { status: null, history: [], step: '', error: '', updatedAt: 0 } as View,
-  { shape: 'view-2' },
+  { status: null, history: [], runs: {}, step: '', error: '', updatedAt: 0 } as View,
+  { shape: 'view-3' },
 )
+const selected = atom({ plugin: 'arc-status', key: 'selected' } as const, null as string | null)
 
 const clean = (line: string) => line.replace(/\u001b\[[0-9;]*m/g, '').replace(/^==> /, '').trim()
 
@@ -33,6 +35,57 @@ const runnerState = (r: Status['runners'][number]) => {
 
   return r.phase === 'Running' ? 'idle' : 'starting'
 }
+
+// Job times are kept by repo and job name, so a job's runs on every branch and PR count together.
+const jobKey = (r: Runner) => `${r.repo}\t${r.job}`
+
+/** A job seen running at the last refresh, by runner pod: ARC's pods are ephemeral, one job each. */
+type Seen = Record<string, { key: string; minutes: number; at: number; ref?: string }>
+/** A job that finished, with about how long it ran. */
+type Done = JobRun & { key: string }
+
+// GitHub's Actions performance metrics have no API, so job times are kept here, for 48 hours, and only
+// while the pane polls. A job seen at one refresh and gone at the next ended in between: GitHub's
+// minutes are rounded down, so it ran about half a minute more, plus half the gap.
+async function trackJobs($: EngineInterface, runners: Runner[], now: number) {
+  const seen = ((await $.store.get('seen')) ?? {}) as Seen
+  const done = (((await $.store.get('done')) ?? []) as Done[]).filter(d => d.at > now - KEEP_MS)
+  const next: Seen = {}
+  for (const r of runners) {
+    if (runnerState(r) !== 'running') continue
+    const key = jobKey(r)
+    if (r.minutes != null) next[r.name] = { key, minutes: r.minutes, at: now, ref: refName(r.workflow) }
+    // GitHub did not answer this time; the pod still runs the same job.
+    else if (seen[r.name]?.key === key) next[r.name] = seen[r.name]
+  }
+  for (const [name, last] of Object.entries(seen)) {
+    // After a longer gap (the pane was closed) there is no telling when the job ended.
+    if (next[name]?.key !== last.key && now - last.at <= 3 * EVERY_MS) {
+      const minutes = last.minutes + 0.5 + (now - last.at) / 120_000
+      done.push({ at: now, key: last.key, minutes, ref: last.ref })
+    }
+  }
+  await $.store.set('seen', next)
+  await $.store.set('done', done)
+
+  const runs: View['runs'] = {}
+  for (const { key, ...run } of done) (runs[key] ??= []).push(run)
+
+  return runs
+}
+
+const average = (runs: JobRun[] | undefined) =>
+  runs?.length ? Math.round(runs.reduce((sum, r) => sum + r.minutes, 0) / runs.length) : undefined
+
+// A row of block glyphs for the terminal, which draws no SVG: one per run, as tall as its time.
+const spark = (runs: JobRun[]) => {
+  const peak = Math.max(...runs.map(r => r.minutes))
+
+  return runs.map(r => '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor((r.minutes / peak) * 7.999))]).join('')
+}
+
+const when = (at: number) =>
+  new Date(at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
 // Module state: a reload starts it over, and the reload's session.start starts the timer again.
 let timer: Timer | undefined
@@ -84,7 +137,8 @@ async function refresh($: EngineInterface, script: string) {
         history.push({ at: now, running, queued: status.queued.length })
         await $.store.set('history', history)
       }
-      await update($, view, () => ({ status, history, step: '', error: '', updatedAt: now }))
+      const runs = await trackJobs($, status.runners, now)
+      await update($, view, () => ({ status, history, runs, step: '', error: '', updatedAt: now }))
 
       await $.ui.status(`ARC ${running} running, ${status.queued.length} queued`)
       for (const job of status.queued) {
@@ -140,7 +194,47 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button, Link } = $.ui.resolve(e)
     // The terminal draws no SVG; it keeps the text view alone.
     const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
-    const { status, history, step, error, updatedAt } = await read($, view)
+    const { status, history, runs, step, error, updatedAt } = await read($, view)
+    const job = await read($, selected)
+    if (job) {
+      const [repo, name] = job.split('\t')
+      const times = runs[job] ?? []
+      const avg = average(times)
+
+      return (
+        <Box flexDirection="column" gap={1}>
+          <Button key="back" label="← Back" hotkey="b" autoFocus onPress={() => update($, selected, () => null)} />
+          <Box flexDirection="column">
+            <Text weight="bold">{name}</Text>
+            <Text dimColor>
+              {repo} · {times.length} {times.length === 1 ? 'run' : 'runs'} seen in the last 48 hours
+              {avg != null ? ` · avg ${avg}m` : ''}
+            </Text>
+          </Box>
+          {times.length === 0 ? (
+            <Text dimColor>No run of this job has finished while the pane was open.</Text>
+          ) : Svg ? (
+            <Svg
+              source={runsSvg(times, avg ?? 0)}
+              alt={`How long each run of ${name} took, oldest first: ${times.map(t => `${Math.round(t.minutes)}m`).join(', ')}.`}
+              isInteractive
+            />
+          ) : (
+            <Text>{spark(times)}</Text>
+          )}
+          {times.length > 0 && (
+            <Box flexDirection="column">
+              {times.slice(-10).reverse().map(t => (
+                <Text>
+                  {'  '}
+                  {when(t.at)}  {Math.round(t.minutes)}m{t.ref ? `  ${t.ref}` : ''}
+                </Text>
+              ))}
+            </Box>
+          )}
+        </Box>
+      )
+    }
     const running = status?.runners.filter(r => runnerState(r) === 'running').length ?? 0
     const at = updatedAt ? new Date(updatedAt).toLocaleTimeString() : 'never'
 
@@ -188,14 +282,20 @@ export const register: Register = (on, options) => {
               </Text>
               {jobs.map(r => {
                 const ref = refName(r.workflow)
+                const avg = average(runs[jobKey(r)])
+                const times = [r.minutes != null && `${r.minutes}m`, avg != null && `avg ${avg}m`].filter(Boolean)
 
+                // The job's name opens its run times; the ref beside it stays a link to the run.
                 return (
-                  <Text>
-                    {'  '}● {r.job}
-                    {ref ? '  ' : ''}
-                    {ref && r.repo && r.run ? <Link href={runUrl(r.repo, r.run)} label={ref} /> : ref}
-                    {r.minutes != null ? ` (${r.minutes}m)` : ''}
-                  </Text>
+                  <Box key={r.name} flexDirection="row">
+                    <Text>{'  '}● </Text>
+                    <Button key={`job:${r.name}`} plain label={r.job ?? ''} onPress={() => update($, selected, () => jobKey(r))} />
+                    <Text>
+                      {ref ? '  ' : ''}
+                      {ref && r.repo && r.run ? <Link href={runUrl(r.repo, r.run)} label={ref} /> : ref}
+                      {times.length > 0 ? ` (${times.join(' · ')})` : ''}
+                    </Text>
+                  </Box>
                 )
               })}
               {others.length > 0 && (

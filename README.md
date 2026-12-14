@@ -15,7 +15,12 @@ releases.
 - A bar for each repo: its runner pods out of the scale set's maximum, which counts pods, not jobs.
   `█` runs a job, `▒` is starting, idle, finishing or failed, and `░` is a free slot.
 - Each running job, with its pull request, or else its branch or tag, linked to the workflow run,
-  and how many minutes it has run.
+  how many minutes it has run, and how long that job has taken on average. GitHub's Actions
+  performance metrics have no API, so the average comes from the jobs the pane saw finish in the
+  last 48 hours, kept by repo and job name. A job counts only if the pane was open when it ended,
+  to the nearest minute, and a cancelled job counts like one that finished.
+- A job's name opens a chart of how long each of its runs took, with the average as a line, and
+  the last ten runs; the terminal draws a row of bars instead. `← Back` (or `b`) returns to the list.
 - A count of the runners that have no job: starting, idle, finishing or failed.
 - Queued jobs and how long each has waited. Their pull request or branch links to the run.
 - The request in flight while it refreshes, the last error, and a warning if a listener is not ready.

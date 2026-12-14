@@ -1,4 +1,4 @@
-import type { Sample } from '../types'
+import type { JobRun, Sample } from '../types'
 
 export const WINDOW_MS = 60 * 60_000
 
@@ -15,12 +15,12 @@ const BAR_W = PLOT_W / (WINDOW_MS / 60_000) - 2
 
 const STYLE = `<style>
   text { font: 10px system-ui, sans-serif; fill: #666666 }
-  .running { fill: #257de0 } .queued { fill: #f47230 }
+  .running { fill: #257de0 } .queued { fill: #f47230 } .avg { stroke: #f47230; stroke-dasharray: 4 3 }
   .grid { stroke: #e7e7e7 } .base { stroke: #c2c2c2 } .cap { stroke: #666666; stroke-dasharray: 4 3 }
   .hit { fill: transparent } .hit:hover { fill: #88888822 }
   @media (prefers-color-scheme: dark) {
     text { fill: #9c9c9c }
-    .running { fill: #338ced } .queued { fill: #e76624 }
+    .running { fill: #338ced } .queued { fill: #e76624 } .avg { stroke: #e76624 }
     .grid { stroke: #303030 } .base { stroke: #474747 } .cap { stroke: #9c9c9c }
   }
 </style>`
@@ -75,6 +75,44 @@ export function chartSvg(samples: Sample[], now: number, capacity: number): stri
     label(LEFT - 5, y(0) + 3, '0', 'end'),
     label(LEFT, HEIGHT - 4, '60m ago'),
     label(WIDTH - RIGHT, HEIGHT - 4, 'now', 'end'),
+    '</svg>',
+  ].join('')
+}
+
+/** How long each run of one job took, a column per run, oldest first, with the average as a line. */
+export function runsSvg(runs: JobRun[], average: number): string {
+  const shown = runs.slice(-60)
+  const peak = Math.max(1, ...shown.map(r => r.minutes))
+  const top = Math.ceil(peak / 4) * 4
+  const y = (n: number) => TOP + PLOT_H - (n / top) * PLOT_H
+  const step = PLOT_W / Math.max(shown.length, 12)
+  const width = Math.max(2, step - 2)
+  const label = (x: number, at: number, text: string, anchor = 'start') =>
+    `<text x="${x}" y="${at}" text-anchor="${anchor}">${text}</text>`
+  const grid = (n: number) => `<line class="grid" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y(n)}" y2="${y(n)}"/>`
+
+  const columns = shown.map((r, i) => {
+    const x = LEFT + i * step + 1
+    const tip = `${clock(r.at)}: ${Math.round(r.minutes)}m${r.ref ? `, ${r.ref}` : ''}`
+
+    return `<rect class="running" x="${x.toFixed(1)}" y="${y(r.minutes).toFixed(1)}" width="${width.toFixed(1)}" height="${(y(0) - y(r.minutes)).toFixed(1)}" rx="1"/><rect class="hit" x="${(x - 1).toFixed(1)}" y="${TOP}" width="${(width + 2).toFixed(1)}" height="${PLOT_H}"><title>${tip}</title></rect>`
+  })
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`,
+    STYLE,
+    `<rect class="running" x="${LEFT}" y="4" width="8" height="8" rx="2"/>${label(LEFT + 12, 12, 'Minutes per run')}`,
+    `<line class="avg" x1="${LEFT + 110}" x2="${LEFT + 126}" y1="8" y2="8"/>${label(LEFT + 130, 12, `Average ${average}m`)}`,
+    grid(top),
+    grid(top / 2),
+    ...columns,
+    `<line class="base" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y(0)}" y2="${y(0)}"/>`,
+    `<line class="avg" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y(average)}" y2="${y(average)}"/>`,
+    label(LEFT - 5, y(top) + 3, `${top}m`, 'end'),
+    label(LEFT - 5, y(top / 2) + 3, `${top / 2}m`, 'end'),
+    label(LEFT - 5, y(0) + 3, '0', 'end'),
+    label(LEFT, HEIGHT - 4, shown.length > 0 ? clock(shown[0].at) : ''),
+    label(WIDTH - RIGHT, HEIGHT - 4, 'latest', 'end'),
     '</svg>',
   ].join('')
 }
