@@ -19,8 +19,8 @@ releases.
   performance metrics have no API, so the average comes from the jobs the pane saw finish in the
   last 48 hours, kept by repo and job name. A job counts only if the pane was open when it ended,
   to the nearest minute, and a cancelled job counts like one that finished.
-- A job's uptime turns orange once it runs a minute past its average, and red once it has run half
-  again as long.
+- A job's uptime is dim while it is under three quarters of its average, plain from there, green at
+  its average, orange once it runs a minute past it, and red once it has run half again as long.
 - A job's name opens a chart of how long each of its runs took, with the average as a line, and
   the last ten runs; the terminal draws a row of bars instead. `← Back` (or `b`) returns to the list.
 - A count of the runners that have no job: starting, idle, finishing or failed.
