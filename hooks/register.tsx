@@ -74,12 +74,16 @@ async function trackJobs($: EngineInterface, runners: Runner[], now: number) {
   return runs
 }
 
-// A job past its average: orange once it is a minute over, red once it is half again as long.
+// How a job's uptime reads against its average: dim under three quarters of it, plain from there,
+// green at it, orange once it is a minute over, red once it is half again as long.
 // The minute keeps GitHub's rounding from coloring short jobs.
-const overrun = (minutes: number | null | undefined, avg: number | undefined) => {
-  if (minutes == null || avg == null || minutes - avg < 1) return undefined
+const pace = (minutes: number | null | undefined, avg: number | undefined) => {
+  if (minutes == null || avg == null) return {}
+  if (minutes < avg * 0.75) return { dimColor: true }
+  if (minutes < avg) return {}
+  if (minutes - avg < 1) return { color: 'success' as const }
 
-  return minutes >= avg * 1.5 ? 'error' : 'warning'
+  return { color: minutes >= avg * 1.5 ? ('error' as const) : ('warning' as const) }
 }
 
 const average = (runs: JobRun[] | undefined) =>
@@ -291,7 +295,7 @@ export const register: Register = (on, options) => {
               {jobs.map(r => {
                 const ref = refName(r.workflow)
                 const avg = average(runs[jobKey(r)])
-                const over = overrun(r.minutes, avg)
+                const uptime = pace(r.minutes, avg)
 
                 // The job's name opens its run times; the ref beside it stays a link to the run.
                 return (
@@ -302,7 +306,7 @@ export const register: Register = (on, options) => {
                       {ref ? '  ' : ''}
                       {ref && r.repo && r.run ? <Link href={runUrl(r.repo, r.run)} label={ref} /> : ref}
                       {r.minutes != null || avg != null ? ' (' : ''}
-                      {r.minutes != null && <Text color={over}>{r.minutes}m</Text>}
+                      {r.minutes != null && <Text {...uptime}>{r.minutes}m</Text>}
                       {r.minutes != null && avg != null ? ' · ' : ''}
                       {avg != null ? `avg ${avg}m` : ''}
                       {r.minutes != null || avg != null ? ')' : ''}
