@@ -136,6 +136,8 @@ test('averages how long a job ran, from the refreshes it was seen in', async ($,
     return props?.dimColor ? 'dim' : props?.color
   }
   expect(await uptime(1)).toBe('dim')
+  const pie = (await ui.findAll({ type: 'Svg' })).find(svg => /^1m of an average [67]m$/.test(svg.props.alt))
+  expect(pie?.props.source).toMatch('<path class="dim"')
   outputs.push(at(lint('r2', 2, avg - 1)), at(lint('r2', 2, avg)))
   await ui.press({ key: 'refresh' })
   expect(await uptime(avg - 1)).toBeUndefined()

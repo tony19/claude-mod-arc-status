@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { chartSvg, runsSvg } from './chart'
+import { chartSvg, paceOf, progressSvg, runsSvg } from './chart'
 
 test('the chart stacks queued on running and keeps to the last hour', () => {
   const now = 10_000_000_000
@@ -21,4 +21,17 @@ test('the run chart draws a column per run with the average as a line', () => {
   expect(svg.match(/<title>/g)).toHaveLength(4)
   expect(svg).toMatch('12m, PR #57')
   expect(svg).toMatch('Average 8m')
+})
+
+test('the progress pie fills to the average and takes the color of the uptime', () => {
+  expect(progressSvg(2, 8)).toMatch('<path class="dim"')
+  expect(progressSvg(7, 8)).toMatch('<path class="plain"')
+  // At the average, or past it, the pie is full.
+  expect(progressSvg(8, 8)).toMatch('<circle class="success"')
+  expect(progressSvg(10, 8)).toMatch('<circle class="warning"')
+  expect(progressSvg(12, 8)).toMatch('<circle class="error"')
+  expect(progressSvg(0, 8)).not.toMatch('<path')
+  expect(paceOf(6, 8)).toBe('plain')
+  expect(paceOf(5, 8)).toBe('dim')
+  expect(paceOf(null, 8)).toBeUndefined()
 })

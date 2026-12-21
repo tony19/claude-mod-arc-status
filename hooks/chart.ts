@@ -17,10 +17,12 @@ const STYLE = `<style>
   text { font: 10px system-ui, sans-serif; fill: #666666 }
   .running { fill: #257de0 } .queued { fill: #f47230 } .avg { stroke: #f47230; stroke-dasharray: 4 3 }
   .grid { stroke: #e7e7e7 } .base { stroke: #c2c2c2 } .cap { stroke: #666666; stroke-dasharray: 4 3 }
+  .dim { fill: #b0b0b0 } .plain { fill: #333333 } .success { fill: #2e9e5b } .warning { fill: #f47230 } .error { fill: #d93a3a } .track { fill: #e7e7e7 }
   .hit { fill: transparent } .hit:hover { fill: #88888822 }
   @media (prefers-color-scheme: dark) {
     text { fill: #9c9c9c }
     .running { fill: #338ced } .queued { fill: #e76624 } .avg { stroke: #e76624 }
+    .dim { fill: #6f6f6f } .plain { fill: #e6e6e6 } .success { fill: #3cb371 } .warning { fill: #e76624 } .error { fill: #e05050 } .track { fill: #303030 }
     .grid { stroke: #303030 } .base { stroke: #474747 } .cap { stroke: #9c9c9c }
   }
 </style>`
@@ -113,6 +115,47 @@ export function runsSvg(runs: JobRun[], average: number): string {
     label(LEFT - 5, y(0) + 3, '0', 'end'),
     label(LEFT, HEIGHT - 4, shown.length > 0 ? clock(shown[0].at) : ''),
     label(WIDTH - RIGHT, HEIGHT - 4, 'latest', 'end'),
+    '</svg>',
+  ].join('')
+}
+
+export type Pace = 'dim' | 'plain' | 'success' | 'warning' | 'error'
+
+/**
+ * How a job's uptime reads against its average: dim under three quarters of it, plain from there,
+ * green at it, orange once it is a minute over, red once it is half again as long.
+ * The minute keeps GitHub's rounding from coloring short jobs.
+ */
+export function paceOf(minutes: number | null | undefined, avg: number | undefined): Pace | undefined {
+  if (minutes == null || avg == null) return undefined
+  if (minutes < avg * 0.75) return 'dim'
+  if (minutes < avg) return 'plain'
+  if (minutes - avg < 1) return 'success'
+
+  return minutes >= avg * 1.5 ? 'error' : 'warning'
+}
+
+const SIZE = 18
+
+/** A job's uptime as a pie of its average, in the color its uptime has; past the average the pie is full. */
+export function progressSvg(minutes: number, avg: number): string {
+  const [c, r] = [SIZE / 2, SIZE / 2 - 1]
+  const fraction = avg > 0 ? Math.min(minutes / avg, 1) : 1
+  const cls = paceOf(minutes, avg) ?? 'plain'
+  const end = -Math.PI / 2 + fraction * 2 * Math.PI
+  // A full pie is a circle: an arc cannot start and end at the same point.
+  const wedge =
+    fraction >= 1
+      ? `<circle class="${cls}" cx="${c}" cy="${c}" r="${r}"/>`
+      : fraction > 0
+        ? `<path class="${cls}" d="M ${c} ${c} L ${c} ${c - r} A ${r} ${r} 0 ${fraction > 0.5 ? 1 : 0} 1 ${(c + r * Math.cos(end)).toFixed(2)} ${(c + r * Math.sin(end)).toFixed(2)} Z"/>`
+        : ''
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">`,
+    STYLE,
+    `<circle class="track" cx="${c}" cy="${c}" r="${r}"/>`,
+    wedge,
     '</svg>',
   ].join('')
 }
