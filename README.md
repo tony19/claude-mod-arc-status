@@ -21,6 +21,7 @@ releases.
   to the nearest minute, and a cancelled job counts like one that finished.
 - A job's uptime is dim while it is under three quarters of its average, plain from there, green at
   its average, orange once it runs a minute past it, and red once it has run half again as long.
+  Beside it, a small pie fills to the average in the same color, and is full once the job passes it.
 - A job's name opens a chart of how long each of its runs took, with the average as a line, and
   the last ten runs; the terminal draws a row of bars instead. `← Back` (or `b`) returns to the list.
 - A count of the runners that have no job: starting, idle, finishing or failed.

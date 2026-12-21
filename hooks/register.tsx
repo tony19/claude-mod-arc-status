@@ -2,7 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { JobRun, Runner, Sample, Status, View } from '../types'
-import { chartSvg, runsSvg, WINDOW_MS } from './chart'
+import { chartSvg, paceOf, progressSvg, runsSvg, WINDOW_MS } from './chart'
+import type { Pace } from './chart'
 
 const PANE = 'arc-status'
 const EVERY_MS = 60_000
@@ -74,17 +75,16 @@ async function trackJobs($: EngineInterface, runners: Runner[], now: number) {
   return runs
 }
 
-// How a job's uptime reads against its average: dim under three quarters of it, plain from there,
-// green at it, orange once it is a minute over, red once it is half again as long.
-// The minute keeps GitHub's rounding from coloring short jobs.
-const pace = (minutes: number | null | undefined, avg: number | undefined) => {
-  if (minutes == null || avg == null) return {}
-  if (minutes < avg * 0.75) return { dimColor: true }
-  if (minutes < avg) return {}
-  if (minutes - avg < 1) return { color: 'success' as const }
-
-  return { color: minutes >= avg * 1.5 ? ('error' as const) : ('warning' as const) }
+// The uptime text's look for each pace; the colors are the pie's, see paceOf.
+const PACE_PROPS: Record<Pace, { dimColor?: true; color?: 'success' | 'warning' | 'error' }> = {
+  dim: { dimColor: true },
+  plain: {},
+  success: { color: 'success' },
+  warning: { color: 'warning' },
+  error: { color: 'error' },
 }
+
+const pace = (minutes: number | null | undefined, avg: number | undefined) => PACE_PROPS[paceOf(minutes, avg) ?? 'plain']
 
 const average = (runs: JobRun[] | undefined) =>
   runs?.length ? Math.round(runs.reduce((sum, r) => sum + r.minutes, 0) / runs.length) : undefined
@@ -301,6 +301,14 @@ export const register: Register = (on, options) => {
                 return (
                   <Box key={r.name} flexDirection="row">
                     <Text>{'  '}● </Text>
+                    {Svg && r.minutes != null && avg != null && (
+                      <Svg
+                        source={progressSvg(r.minutes, avg)}
+                        alt={`${r.minutes}m of an average ${avg}m`}
+                        width={18}
+                        height={18}
+                      />
+                    )}
                     <Button key={`job:${r.name}`} plain label={r.job ?? ''} onPress={() => update($, selected, () => jobKey(r))} />
                     <Text>
                       {ref ? '  ' : ''}
